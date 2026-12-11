@@ -1,6 +1,7 @@
 package infection.model;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -55,11 +56,11 @@ public class InfectionModel {
 
         if (!peakFired && prev.i() > 1e-3 && next.i() < prev.i()) {
             peakFired = true;
-            fireEvent(String.format("Пик инфекции: I=%.1f при t=%.1f", prev.i(), prev.time()));
+            fireEvent(String.format(Locale.US, "Пик инфекции: I=%.1f при t=%.1f", prev.i(), prev.time()));
         }
         if (!endFired && next.i() < 1e-3 && next.e() < 1e-3) {
             endFired = true;
-            fireEvent(String.format("Эпидемия завершена: S∞=%.1f, R∞=%.1f", next.s(), next.r()));
+            fireEvent(String.format(Locale.US, "Эпидемия завершена: S∞=%.1f, R∞=%.1f", next.s(), next.r()));
         }
         fireTick(next);
     }

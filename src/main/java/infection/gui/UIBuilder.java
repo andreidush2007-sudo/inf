@@ -6,6 +6,7 @@ import infection.trend.TrendCollector;
 import javax.swing.*;
 import java.awt.*;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Set;
 
 public class UIBuilder {
@@ -41,17 +42,17 @@ public class UIBuilder {
 
         betaSlider.addChangeListener(e -> {
             double v = betaSlider.getValue() / 100.0;
-            betaLbl.setText(String.format("β = %.2f", v));
+            betaLbl.setText(String.format(Locale.US, "β = %.2f", v));
             model.setParams(model.getParams().withBeta(v));
         });
         alphaSlider.addChangeListener(e -> {
             double v = alphaSlider.getValue() / 100.0;
-            alphaLbl.setText(String.format("α = %.2f", v));
+            alphaLbl.setText(String.format(Locale.US, "α = %.2f", v));
             model.setParams(model.getParams().withAlpha(v));
         });
         gammaSlider.addChangeListener(e -> {
             double v = gammaSlider.getValue() / 100.0;
-            gammaLbl.setText(String.format("γ = %.2f", v));
+            gammaLbl.setText(String.format(Locale.US, "γ = %.2f", v));
             model.setParams(model.getParams().withGamma(v));
         });
         capSlider.addChangeListener(e -> {
@@ -89,7 +90,7 @@ public class UIBuilder {
             collector.clear();
             chart.repaint();
         });
-        String initialStatusText = String.format(
+        String initialStatusText = String.format(Locale.US,
                 "t=0.0  S=%.0f  E=%.0f  I=%.0f  R=%.0f   K=%.0f",
                 params.s0(), params.e0(), params.i0(), params.r0(), params.capacity()
         );
@@ -144,8 +145,8 @@ public class UIBuilder {
                     chart.setPeriod(t0, t1);
 
                     double cap = model.getParams().capacity();
-                    String capStr = Double.isFinite(cap) ? String.format("%.0f", cap) : "∞";
-                    status.setText(String.format(
+                    String capStr = Double.isFinite(cap) ? String.format(Locale.US, "%.0f", cap) : "∞";
+                    status.setText(String.format(Locale.US,
                             "t=%.1f  S=%.0f  E=%.0f  I=%.0f  R=%.0f   K=%s",
                             s.time(), s.s(), s.e(), s.i(), s.r(), capStr));
                 });

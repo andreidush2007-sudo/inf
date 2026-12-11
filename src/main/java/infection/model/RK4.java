@@ -1,9 +1,33 @@
 package infection.model;
 
 public final class RK4 {
+
+    private static final double MAX_STEP_RATE = 0.5;
+    private static final int MAX_SUBSTEPS = 10_000;
+
     private RK4() {}
 
     public static InfectionState step(InfectionState y, InfectionParams p, double dt) {
+        int n = substeps(y, p, dt);
+        double h = dt / n;
+        InfectionState cur = y;
+        for (int k = 0; k < n; k++) {
+            cur = singleStep(cur, p, h);
+        }
+        // время задаём явно, чтобы не копить ошибку округления от сложения n раз
+        return new InfectionState(y.time() + dt, cur.s(), cur.e(), cur.i(), cur.r());
+    }
+
+    /** Сколько подшагов нужно, чтобы шаг был устойчивым. */
+    static int substeps(InfectionState y, InfectionParams p, double dt) {
+        // оценка наибольшей скорости изменения: β·N (заражение) + α + γ (переходы)
+        double rate = p.beta() * y.n() + p.alpha() + p.gamma();
+        double need = Math.ceil(dt * rate / MAX_STEP_RATE);
+        if (!(need >= 1)) return 1;                 // защита от NaN и нуля
+        return (int) Math.min(MAX_SUBSTEPS, need);
+    }
+
+    private static InfectionState singleStep(InfectionState y, InfectionParams p, double dt) {
         double[] yv = {y.s(), y.e(), y.i(), y.r()};
         double[] k1 = deriv(yv, p);
         double[] k2 = deriv(add(yv, k1, dt/2), p);

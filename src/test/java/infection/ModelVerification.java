@@ -10,80 +10,116 @@ import infection.trend.TrendSample;
 import javax.swing.*;
 import java.awt.*;
 import java.util.List;
+import java.util.Locale;
 
 public class ModelVerification {
 
+    private static final double DT = 0.01;           // мелкий шаг: результат не зависит от шага
+    private static final double TOTAL_TIME = 150.0;
+
+    private record Run(double peak, double peakTime, InfectionState last, TrendCollector collector) {}
+
     public static void main(String[] args) {
 
-        InfectionParams params = new InfectionParams(0.4, 0.2, 0.1, 990, 0, 10, 0,1000.0);
-        double dt = 0.1;
-        double totalTime = 60.0;
+        InfectionParams params = new InfectionParams(0.0004, 0.2, 0.1, 990, 0, 10, 0, 1000.0);
         double quarantineTime = 20.0;
-        double newCapacity = 150.0;
+        double newCapacity = 50.0;
 
+        System.out.println(String.format(Locale.US,
+                "Моделирование начато. Параметры: beta=%s, alpha=%s, gamma=%s, K=%s, шаг dt=%s",
+                params.beta(), params.alpha(), params.gamma(), params.capacity(), DT));
+
+        Run baseline   = simulate(params, Double.POSITIVE_INFINITY, params.capacity());
+        Run quarantine = simulate(params, quarantineTime, newCapacity);
+
+        System.out.println(String.format(Locale.US,
+                "\nБез карантина:  пик I = %.1f при t = %.1f, к концу S = %.1f",
+                baseline.peak(), baseline.peakTime(), baseline.last().s()));
+        System.out.println(String.format(Locale.US,
+                "С карантином:   пик I = %.1f при t = %.1f, к концу S = %.1f  (K: %.0f -> %.0f при t = %.0f)",
+                quarantine.peak(), quarantine.peakTime(), quarantine.last().s(),
+                params.capacity(), newCapacity, quarantineTime));
+
+        List<TrendSample> samples = quarantine.collector().getSamples();
+        System.out.println("Собрано точек тренда: " + samples.size());
+        quarantine.collector().saveToCSV("test_results.csv");
+
+        System.out.println("\nВывод:\n");
+        checkAdequacy(params, baseline, quarantine, newCapacity);
+        showChartWindow(quarantine.collector());
+    }
+
+    private static Run simulate(InfectionParams start, double quarantineTime, double newCapacity) {
+        InfectionParams params = start;
         InfectionState state = new InfectionState(0, params.s0(), params.e0(), params.i0(), params.r0());
         TrendCollector collector = new TrendCollector(0.5);
 
-        double maxInfected = 0;
+        double maxInfected = state.i();
+        double peakTime = 0;
         boolean quarantineApplied = false;
 
-        System.out.println("Моделирование начато. Параметры: beta=" + params.beta() + ", K=" + params.capacity());
-
-        for (double t = 0; t <= totalTime; t += dt) {
-            if (t >= quarantineTime && !quarantineApplied) {
-                System.out.println("\n Введён карантин! Емкость K снижена с " + params.capacity() + " до " + newCapacity);
+        int steps = (int) Math.round(TOTAL_TIME / DT);   // целочисленный цикл: без накопления ошибки double
+        for (int k = 0; k < steps; k++) {
+            double t = k * DT;
+            if (!quarantineApplied && t >= quarantineTime - 1e-9) {
                 params = params.withCapacity(newCapacity);
                 quarantineApplied = true;
             }
 
-            state = RK4.step(state, params, dt);
+            state = RK4.step(state, params, DT);
             collector.onTick(state);
             if (state.i() > maxInfected) {
                 maxInfected = state.i();
+                peakTime = state.time();
             }
         }
-
-        List<TrendSample> samples = collector.getSamples();
-        System.out.println("\nМоделирование завершено. Собрано точек тренда: " + samples.size());
-        System.out.println("Максимальное число одновременно больных: " + String.format("%.1f", maxInfected));
-
-        collector.saveToCSV("test_results.csv");
-        System.out.println("\nВывод:\n");
-        checkAdequacy(maxInfected, quarantineTime, state);
-        showChartWindow(collector);
+        return new Run(maxInfected, peakTime, state, collector);
     }
 
-    private static void checkAdequacy(double maxInfected, double quarantineTime, InfectionState finalState) {
-        // проверка 1: пик не должен превышать изначальную большую ёмкость
-        if (maxInfected <= 1000.0) {
-            System.out.println("Пик инфекции не превысил начальную ёмкость K=1000.");
+    private static void checkAdequacy(InfectionParams params, Run baseline, Run quarantine, double newCapacity) {
+        // проверка 1: карантин снижает пик инфекции
+        if (quarantine.peak() < baseline.peak()) {
+            System.out.println("Карантин снизил пик инфекции: модель реагирует на управляющее событие");
         } else {
-            System.out.println("Пик инфекции превысил ёмкость!");
+            System.out.println("Карантин не снизил пик — модель не реагирует на смену K!");
         }
 
-        // проверка 2: проверка логики, что количество больных меньше, как и должно быть
-        if (finalState.i() < 50) {
-            System.out.println("Модель адекватно реагирует на управляющее событие");
+        // проверка 2: карантин сохраняет здоровых
+        if (quarantine.last().s() > baseline.last().s()) {
+            System.out.println("С карантином к концу осталось больше здоровых, чем без него");
         } else {
-            System.out.println("К концу симуляции I=" + finalState.i() + ", добавьте больше времени моделирования");
+            System.out.println("Карантин не увеличил число сохранившихся здоровых!");
         }
 
-        // проверка 3: сохранение популяции
-        double totalPop = finalState.s() + finalState.e() + finalState.i() + finalState.r();
-        if (Math.abs(totalPop - 1000.0) < 1e-3) {
-            System.out.println("N = 1000, все верно");
+        // проверка 3: к концу число больных ниже новой ёмкости
+        if (quarantine.last().i() < newCapacity) {
+            System.out.println("К концу симуляции I ниже новой ёмкости K = " + newCapacity);
+        } else {
+            System.out.println("К концу симуляции I=" + String.format(Locale.US, "%.1f", quarantine.last().i())
+                    + ", добавьте больше времени моделирования");
+        }
+
+        // проверка 4: сохранение популяции
+        double expectedN = params.n();
+        double totalPop = quarantine.last().n();
+        if (Math.abs(totalPop - expectedN) < 1e-3) {
+            System.out.println("N = " + expectedN + ", закон сохранения популяции выполнен");
         } else {
             System.out.println("Нарушен закон сохранения популяции, N=" + totalPop);
         }
     }
 
     private static void showChartWindow(TrendCollector collector) {
+        if (GraphicsEnvironment.isHeadless()) {
+            System.out.println("\nГрафическая среда недоступна — окно с графиком не показано.");
+            return;
+        }
         SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("Верификация модели: Реакция на управляющее событие");
+            JFrame frame = new JFrame("Верификация модели: реакция на управляющее событие");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
             TrendChartPanel chart = new TrendChartPanel(collector);
-            chart.setPeriod(0, 60); // Показываем весь период
+            chart.setPeriod(0, TOTAL_TIME);   // показываем весь период
 
             frame.add(chart, BorderLayout.CENTER);
             frame.setSize(900, 500);
@@ -92,4 +128,3 @@ public class ModelVerification {
         });
     }
 }
-

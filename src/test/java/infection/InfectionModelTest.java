@@ -19,7 +19,7 @@ class InfectionModelTest {
         return new double[]{maxI, tPeak};
     }
 
-    /** Тест 1. Замкнутость популяции: S+E+I+R сохраняется. */
+    /** Замкнутость популяции: S+E+I+R сохраняется */
     @Test
     void populationIsConserved() {
         InfectionParams p = new InfectionParams(0.3, 0.2, 0.1, 990, 0, 10, 0, 200);
@@ -28,7 +28,7 @@ class InfectionModelTest {
         assertEquals(1000, y.n(), 1e-3);
     }
 
-    /** Тест 2. Меньшая ёмкость K — меньше пик инфекции. */
+    /** Меньшая ёмкость K - меньше пик инфекции */
     @Test
     void smallerCapacityFlattensCurve() {
         InfectionParams tight = new InfectionParams(0.3, 0.2, 0.1, 990, 0, 10, 0, 50);
@@ -39,7 +39,7 @@ class InfectionModelTest {
                 "K=50 должен давать меньший пик, чем K=5000");
     }
 
-    /** Тест 3. При K → ∞ модель совпадает с базовой SEIR (регресс). */
+    /** При максимально большой К совпадает с базовой SEIR */
     @Test
     void infiniteCapacityRecoversBaseSEIR() {
         InfectionParams inf = new InfectionParams(0.3, 0.2, 0.1, 990, 0, 10, 0,
@@ -51,7 +51,7 @@ class InfectionModelTest {
                 "При огромном K модель должна совпадать с неограниченной");
     }
 
-    /** Тест 4. При I = K новые заражения из S прекращаются. */
+    /** При I = K новые заражения из S прекращаются. */
     @Test
     void saturationStopsNewInfections() {
         // S=990, I=K=100, E=0 → βSI(1-I/K)=0, S не должно меняться
@@ -62,7 +62,7 @@ class InfectionModelTest {
                 "При I=K поток S→E должен быть нулевым");
     }
 
-    /** Тест 5. Численная устойчивость при малом K и крупном dt. */
+    /** Численная устойчивость при малом K и крупном dt. */
     @Test
     void numericallyStableWithTinyCapacity() {
         InfectionParams p = new InfectionParams(0.5, 0.2, 0.1, 990, 0, 10, 0, 30);
@@ -77,5 +77,24 @@ class InfectionModelTest {
                     "Отрицательное значение на шаге " + k);
         }
         assertEquals(1000, y.n(), 1.0);
+    }
+
+    /** Результат не зависит от размера шага */
+    @Test
+    void resultDoesNotDependOnStepSize() {
+        InfectionParams p = new InfectionParams(0.6, 0.2, 0.1, 990, 20, 50, 0, 1000);
+        double coarse = peakAndTime(p, 0.05, 60)[0];
+        double fine   = peakAndTime(p, 0.0005, 60)[0];
+        assertEquals(fine, coarse, fine * 0.01,
+                "Пик при dt=0.05 должен совпадать с эталоном (мелкий шаг) с точностью 1%");
+    }
+
+    /** Один вызов step продвигает время ровно на dt. */
+    @Test
+    void stepAdvancesTimeByExactlyDt() {
+        InfectionParams p = new InfectionParams(0.3, 0.2, 0.1, 990, 20, 50, 0, 200);
+        InfectionState y = new InfectionState(1.5, p.s0(), p.e0(), p.i0(), p.r0());
+        InfectionState next = RK4.step(y, p, 0.05);
+        assertEquals(1.55, next.time(), 1e-12);
     }
 }

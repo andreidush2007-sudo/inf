@@ -2,14 +2,12 @@ package infection.gui;
 
 import javax.swing.*;
 import java.awt.*;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Locale;
 
 public class InfectionPanel
         extends JPanel {
     private double currentFraction = 0;
     private double maxFraction = 0;
-    private final List<Double> history = new ArrayList<>();
 
     private final double warnThreshold;
     private final double alarmThreshold;
@@ -25,19 +23,12 @@ public class InfectionPanel
         if (total <= 0) return;
         currentFraction = infected / total;
         maxFraction = Math.max(maxFraction, currentFraction);
-        history.add(currentFraction);
-        if (history.size() > 5000) history.remove(0);
         repaint();
     }
-
-    public double getCurrentFraction() { return currentFraction; }
-    public double getMaxFraction()     { return maxFraction; }
-    public List<Double> getHistory()   { return new ArrayList<>(history); }
 
     public void reset() {
         currentFraction = 0;
         maxFraction = 0;
-        history.clear();
         repaint();
     }
 
@@ -72,9 +63,9 @@ public class InfectionPanel
 
         g2.setColor(Color.BLACK);
         g2.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        g2.drawString(String.format("Доля инфицированных: %.2f%%", currentFraction * 100),
+        g2.drawString(String.format(Locale.US, "Доля инфицированных: %.2f%%", currentFraction * 100),
                 pad, y - 12);
-        g2.drawString(String.format("максимум: %.2f%%", maxFraction * 100),
+        g2.drawString(String.format(Locale.US, "максимум: %.2f%%", maxFraction * 100),
                 pad + barW - 180, y - 12);
 
         g2.setColor(new Color(60, 170, 60));
